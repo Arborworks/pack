@@ -46,3 +46,20 @@ plus `client_fingerprint` and `server_fingerprint`: the `arbor-fp1` code of each
 Arbor's `docs/mod-set-sync.md` section 2. Commit the lock; `pack verify` compares jars to it.
 
 Hash pinning is the point: a rebuilt jar with the same version number is reported as `DRIFT`.
+
+## `latest.json` (format `arbor-feed/1`, written by `pack publish`)
+
+```json
+{"format": "arbor-feed/1", "pack": "smp", "version": "1.2.0", "minecraft": "26.3", "arbor": "0.7.0",
+ "fingerprint": "ecfc37676865", "whatsnew": "...", "published": "2026-12-13T21:00:00Z",
+ "lock": {"url": "arbor-pack.lock.json", "sha256": "..."},
+ "mods": [{"id": "homes", "version": "0.1.0", "sha256": "...", "size": 5398, "url": "mods/<sha256>.jar"}]}
+```
+
+URLs may be relative to the feed. `fingerprint` is the `arbor-fp1` code of the client set; a client whose own code
+equals it is up to date. Only client mods are published.
+
+## `plan.json` (format `arbor-plan/1`, written next to staged jars)
+
+`{"format": "arbor-plan/1", "pack", "version", "fingerprint", "match_exactly", "add": [{id, version, sha256, file}],
+"move_aside": [file names in mods/]}`. Applied only after every staged file is re-hashed.
