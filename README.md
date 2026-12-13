@@ -173,6 +173,31 @@ call made through reflection with a name built at run time is not seen.
 
 ![switching broken mods off](docs/media/doctor-disable.png)
 
+## Lint
+
+`pack lint` checks the pack file and its lock before publishing. Errors always fail; `--strict` makes warnings fail
+too, for CI.
+
+![pack lint before locking](docs/media/lint-nolock.png)
+![pack lint with problems](docs/media/lint-problems.png)
+![a clean pack](docs/media/lint-clean.png)
+
+| Code | Level | Finds |
+|------|-------|-------|
+| L001 | error | a private, loopback or link-local address or a `.local` / `localhost` name anywhere in the pack or lock (a LAN host must never be published) |
+| L002 | warn | a public IP address in a URL instead of a host name |
+| L003 | warn | an `http://` URL (use https; the hash still protects the jar) |
+| L004 | error | the pack file breaks its schema |
+| L005 | error | a mod whose hash is not pinned (no lock, or no sha256 in it) |
+| L006 | error | the lock is stale (other version or mod list) |
+| L007 | warn | a version that is not pinned (`unknown`, `latest`, ranges) |
+| L008 | warn | a jar file name that does not start with the mod id |
+| L009 | warn | a pinned config key that is personal or undeclared |
+| L010 | error | one mod id in both lists with different versions |
+
+`--json file` writes the findings. A bare dotted quad in prose is only reported when it is a private address, because
+`26.3.1.2` is also a version.
+
 ## Docs
 
 - [docs/pack-format.md](docs/pack-format.md): the pack file and lock file, versioned.
