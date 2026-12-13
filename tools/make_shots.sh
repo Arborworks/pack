@@ -1,0 +1,18 @@
+#!/bin/sh
+# Re-creates the captures in docs/media from real runs against the jars in tests/fixtures.
+set -e
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+W=$(mktemp -d)
+FIX=$HERE/tests/fixtures
+shot() { out=$1; title=$2; shift 2; (cd "$W" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/$out" "$title" -- "$@"); }
+P="python3 $HERE/pack"
+cd "$W"
+shot core-init.png "pack init smp" $HERE/pack init smp
+shot core-add.png "pack add --side client homes kdr mailboxes" $HERE/pack add --side client $FIX/homes-0.1.0.jar $FIX/kdr-0.1.0.jar $FIX/mailboxes-0.1.0.jar
+$HERE/pack add --side server $FIX/economy-0.2.0.jar >/dev/null
+shot core-lock.png "pack lock" $HERE/pack lock
+shot core-verify.png "pack verify" $HERE/pack verify
+mkdir player; cp $FIX/homes-0.1.0.jar $FIX/pets-0.1.0.jar player/
+shot core-diff.png "pack diff player/" $HERE/pack diff player
+cp "$W/mods/kdr-0.1.0.jar" /dev/null; printf x >> "$W/mods/kdr-0.1.0.jar"
+shot core-drift.png "pack verify   (a jar was rebuilt)" $HERE/pack verify || true
