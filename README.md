@@ -57,6 +57,19 @@ available, feed unreachable, a different pack, or newer than the feed) and, only
 - Never downgrades, never follows a feed for another pack, and an unreachable feed is a quiet state, not an error.
 - Run `--apply` only while the game is closed. Mods are code: only follow feeds you trust.
 
+## Clash checker
+
+`pack clash <folder>` (or no folder: the locked pack) reads mod bytecode, without running anything, and reports two
+mods that claim the same thing: a command, a key id or default key, a network channel a mod listens on, an item
+or block id, a mod id, or a class name (all jars share one class loader, so the first wins). Exit code 1 when
+there is an error; a shared default key is only a warning because players can rebind it.
+
+![six released mods: no clash](docs/media/clash-ok.png)
+![two test mods added](docs/media/clash-bad.png)
+
+Limit: a claim is an Arbor API call with a literal argument (`commands().command("home")`); names built at run
+time are not seen. The test mods are in `tests/modsrc` (`tools/build_test_mods.sh` rebuilds them).
+
 ## Docs
 
 - [docs/pack-format.md](docs/pack-format.md): the pack file and lock file, versioned.
