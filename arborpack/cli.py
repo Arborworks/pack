@@ -4,6 +4,7 @@ import glob
 import os
 import shutil
 import sys
+import tempfile
 
 from . import __version__, jarinfo
 from .diff import diff_sets, is_same, render
@@ -146,9 +147,51 @@ def cmd_publish(a):
     return 0
 
 
+def cmd_bundle(a):
+    from . import bundle, feed as feedmod
+    out = os.path.abspath(a.out)
+    with tempfile.TemporaryDirectory() as tmp:
+        base, pf, lf = paths(a)
+        feedmod.publish(base, load_lock(lf), tmp, "")
+        f, n = bundle.make_bundle(tmp, out)
+    print("bundle %s: %s %s, %d file(s), %d bytes" % (a.out, f["pack"], f["version"], n, os.path.getsize(out)))
+    print("  share the one file (USB stick, chat, LAN share); players run `pack update --from-bundle %s --game <dir>`"
+          % os.path.basename(a.out))
+    return 0
+
+
+def cmd_serve(a):
+    from . import bundle
+    srv = bundle.serve(os.path.abspath(a.folder), a.bind, a.port)
+    where = "this machine only" if a.bind in ("127.0.0.1", "localhost") else "everyone who can reach %s" % a.bind
+    print("serving %s on http://%s:%d/latest.json (read only; %s)" % (a.folder, a.bind, a.port, where))
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("stopped")
+    return 0
+
+
 def cmd_update(a):
     from . import update
     game = os.path.abspath(a.game)
+    cleanup = None
+    if a.from_bundle:
+        from . import bundle
+        cleanup = bundle.extract_bundle(a.from_bundle)
+        a.feed = os.path.join(cleanup, "latest.json")
+        print("bundle checked: every file matches SHA256SUMS")
+    elif not a.feed:
+        raise PackError("give a feed (URL or path of latest.json) or --from-bundle")
+    try:
+        return _update(a, game)
+    finally:
+        if cleanup:
+            shutil.rmtree(cleanup, ignore_errors=True)
+
+
+def _update(a, game):
+    from . import update
     state, msg, feed, d = update.check(game, a.feed)
     colors = {update.UP_TO_DATE: "32", update.UPDATE: "33", update.OFFLINE: "36"}
     print(c(colors.get(state, "31"), msg))
@@ -158,11 +201,14 @@ def cmd_update(a):
         return 0 if state in (update.UP_TO_DATE, update.NEWER, update.OFFLINE) else 1
     if feed.get("whatsnew"):
         print("what is new: " + feed["whatsnew"])
-    if a.dry_run or not (a.stage or a.apply):
+    if a.dry_run or not (a.stage or a.apply or a.for_launch):
         print("check only: add --stage to download, --apply to also install (game closed)")
         return 0
     folder, plan = update.stage(game, a.feed, feed, d, a.match_exactly)
     print("staged %d jar(s) in %s" % (len(plan["add"]), folder))
+    if a.for_launch:
+        update.write_pending(game, feed["fingerprint"])
+        print(c("32", "Arbor will apply this at the next launch (mods-staged/pending.json); nothing in mods/ changed yet."))
     if a.apply:
         update.apply_plan(game, folder)
         print(c("32", "applied. The old set is in mods-backup/; replaced jars are in mods-disabled/."))
@@ -266,11 +312,22 @@ def build_parser():
     s.add_argument("out")
     s.add_argument("--base-url", default="", help="where the folder will be served (default: relative URLs)")
     s.set_defaults(fn=cmd_publish)
+    s = sub.add_parser("bundle", help="one zip with the feed and jars, for offline or LAN sharing")
+    s.add_argument("out")
+    s.set_defaults(fn=cmd_bundle)
+    s = sub.add_parser("serve", help="share a published feed folder read-only over HTTP (LAN)")
+    s.add_argument("folder")
+    s.add_argument("--bind", default="127.0.0.1", help="address to listen on (use 0.0.0.0 or a LAN address to share)")
+    s.add_argument("--port", type=int, default=25850)
+    s.set_defaults(fn=cmd_serve)
     s = sub.add_parser("update", help="check a feed; --stage downloads, --apply installs (game closed)")
-    s.add_argument("feed", help="URL or path of latest.json")
+    s.add_argument("feed", nargs="?", help="URL or path of latest.json")
+    s.add_argument("--from-bundle", help="a bundle zip made by `pack bundle` (offline sharing)")
     s.add_argument("--game", default=".", help="the game folder that holds mods/")
     s.add_argument("--stage", action="store_true")
     s.add_argument("--apply", action="store_true")
+    s.add_argument("--for-launch", action="store_true",
+                   help="stage, then leave the apply to Arbor at the next launch (writes mods-staged/pending.json)")
     s.add_argument("--match-exactly", action="store_true", help="also move mods the pack does not list aside")
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(fn=cmd_update)

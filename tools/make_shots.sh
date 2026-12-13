@@ -56,3 +56,9 @@ mkdir -p "$W/mods-now"; cp $FIX/homes-0.1.0.jar $FIX/kdr-0.1.0.jar $FIX/mailboxe
 shot doctor-ok.png "pack doctor mods/ --against arbor-api-0.7.0.jar" $HERE/pack doctor mods-now --against $FIX/api/arbor-api-0.7.0.jar || true
 shot doctor-old.png "pack doctor mods/ --against arbor-api-0.3.0.jar" $HERE/pack doctor mods-now --against $FIX/api/arbor-api-0.3.0.jar || true
 shot doctor-disable.png "pack doctor mods/ --against arbor-api-0.3.0.jar --disable-broken" $HERE/pack doctor mods-now --against $FIX/api/arbor-api-0.3.0.jar --disable-broken | tail -3 || true
+
+# --- bundle / for-launch captures ---
+rm -rf "$W/g2" "$W/g3"; mkdir -p "$W/g2/mods" "$W/g3/mods"
+(cd "$W/pk" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/bundle-make.png" "pack bundle smp.zip" -- $HERE/pack bundle "$W/smp.zip")
+shot bundle-update.png "pack update --from-bundle smp.zip --game g2 --apply   (no network)" $HERE/pack update --from-bundle smp.zip --game g2 --apply
+shot update-for-launch.png "pack update site/latest.json --game g3 --for-launch" $HERE/pack update site/latest.json --game g3 --for-launch

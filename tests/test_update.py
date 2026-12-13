@@ -123,3 +123,32 @@ class Feed(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SpecAlignment(Feed):
+    """docs/mod-set-sync.md section 4 (Arborworks/arbor): names, slot, retention."""
+
+    def test_stage_for_launch_writes_the_pending_slot(self):
+        shutil.copy(os.path.join(FIX, "homes-0.1.0.jar"), os.path.join(self.game, "mods"))
+        r = run("update", self.url, "--game", self.game, "--for-launch", cwd=self.tmp)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        fp = json.load(open(os.path.join(self.out, "latest.json")))["fingerprint"]
+        self.assertEqual(json.load(open(os.path.join(self.game, "mods-staged", "pending.json"))),
+                         {"format": "arbor-pending/1", "fingerprint": fp})
+        staged = sorted(os.listdir(os.path.join(self.game, "mods-staged", fp)))
+        self.assertEqual(staged, ["kdr-0.1.0.jar", "mailboxes-0.1.0.jar", "plan.json"])
+        self.assertEqual(os.listdir(os.path.join(self.game, "mods")), ["homes-0.1.0.jar"])  # not applied
+
+    def test_backup_and_disabled_share_a_stamp_and_five_backups_are_kept(self):
+        shutil.copy(os.path.join(FIX, "pets-0.1.0.jar"), os.path.join(self.game, "mods"))
+        for n in range(1, 8):
+            os.makedirs(os.path.join(self.game, "mods-backup", "2020010%d-000000" % n))
+        state, msg, feed, d = update.check(self.game, self.url)
+        folder, plan = update.stage(self.game, self.url, feed, d, match_exactly=True)
+        update.apply_plan(self.game, folder, log=lambda m: None)
+        backups = sorted(os.listdir(os.path.join(self.game, "mods-backup")))
+        self.assertEqual(len(backups), 5)
+        stamp = backups[-1]
+        self.assertRegex(stamp, r"^\d{8}-\d{6}$")
+        self.assertEqual(os.listdir(os.path.join(self.game, "mods-disabled")), [stamp])
+        self.assertTrue(os.path.isfile(os.path.join(self.game, "mods-backup", stamp, "pets-0.1.0.jar")))
