@@ -8,6 +8,7 @@ import sys
 from . import __version__, jarinfo
 from .diff import diff_sets, is_same, render
 from .fingerprint import of_infos
+from .cli_support import verify_problems
 from .packfile import (LOCK_NAME, PACK_NAME, SIDES, PackError, atomic_write, build_lock,
                        dump, entries_of, load_lock, load_pack, new_pack)
 
@@ -79,18 +80,6 @@ def cmd_lock(a):
     return 0
 
 
-def verify_problems(base, lock):
-    probs = []
-    for side in SIDES:
-        for e in lock.get(side, []):
-            path = os.path.join(base, e["file"])
-            if not os.path.isfile(path):
-                probs.append("%s: %s is missing" % (side, e["file"]))
-            elif jarinfo.sha256_file(path) != e["sha256"]:
-                probs.append("%s: %s has other bytes than the lock (DRIFT)" % (side, e["file"]))
-    return probs
-
-
 def cmd_verify(a):
     base, pf, lf = paths(a)
     p = load_pack(pf)
@@ -145,6 +134,41 @@ def cmd_fingerprint(a):
     return 0
 
 
+def cmd_publish(a):
+    from . import feed
+    base, pf, lf = paths(a)
+    lock = load_lock(lf)
+    f = feed.publish(base, lock, os.path.abspath(a.out), a.base_url)
+    print("published %s %s to %s" % (f["pack"], f["version"], a.out))
+    print("  latest.json  fingerprint %s, %d mod(s)" % (c("1", f["fingerprint"]), len(f["mods"])))
+    print("  upload the folder to any static host (object storage, GitHub Pages, a release); "
+          "players point `pack update` at latest.json")
+    return 0
+
+
+def cmd_update(a):
+    from . import update
+    game = os.path.abspath(a.game)
+    state, msg, feed, d = update.check(game, a.feed)
+    colors = {update.UP_TO_DATE: "32", update.UPDATE: "33", update.OFFLINE: "36"}
+    print(c(colors.get(state, "31"), msg))
+    if state == update.UPDATE:
+        print(render(d, COLOR))
+    if state != update.UPDATE:
+        return 0 if state in (update.UP_TO_DATE, update.NEWER, update.OFFLINE) else 1
+    if feed.get("whatsnew"):
+        print("what is new: " + feed["whatsnew"])
+    if a.dry_run or not (a.stage or a.apply):
+        print("check only: add --stage to download, --apply to also install (game closed)")
+        return 0
+    folder, plan = update.stage(game, a.feed, feed, d, a.match_exactly)
+    print("staged %d jar(s) in %s" % (len(plan["add"]), folder))
+    if a.apply:
+        update.apply_plan(game, folder)
+        print(c("32", "applied. The old set is in mods-backup/; replaced jars are in mods-disabled/."))
+    return 0
+
+
 def build_parser():
     ap = argparse.ArgumentParser(prog="pack", description="Pack files and tools for Arbor mod sets.")
     ap.add_argument("--version", action="version", version="pack " + __version__)
@@ -170,6 +194,18 @@ def build_parser():
     s.add_argument("other")
     s.add_argument("--side", choices=SIDES, default="client")
     s.set_defaults(fn=cmd_diff)
+    s = sub.add_parser("publish", help="write a static update feed (latest.json + jars by hash)")
+    s.add_argument("out")
+    s.add_argument("--base-url", default="", help="where the folder will be served (default: relative URLs)")
+    s.set_defaults(fn=cmd_publish)
+    s = sub.add_parser("update", help="check a feed; --stage downloads, --apply installs (game closed)")
+    s.add_argument("feed", help="URL or path of latest.json")
+    s.add_argument("--game", default=".", help="the game folder that holds mods/")
+    s.add_argument("--stage", action="store_true")
+    s.add_argument("--apply", action="store_true")
+    s.add_argument("--match-exactly", action="store_true", help="also move mods the pack does not list aside")
+    s.add_argument("--dry-run", action="store_true")
+    s.set_defaults(fn=cmd_update)
     s = sub.add_parser("fingerprint", help="arbor-fp1 of a folder of jars")
     s.add_argument("folder")
     s.set_defaults(fn=cmd_fingerprint)

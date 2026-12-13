@@ -33,6 +33,30 @@ same, other version, other file, missing, extra. The exit code is 0 when equal a
 
 ![pack diff](docs/media/core-diff.png)
 
+## Publish and update
+
+`pack publish site/` verifies the files against the lock and writes a static folder: `latest.json`, the lock and
+every client jar named by its sha256. Any static host works (object storage, GitHub Pages, a release asset folder,
+or a LAN web server). `--base-url` makes the URLs absolute; a mod's own `url` in the pack file is kept as a mirror.
+
+![pack publish](docs/media/feed-publish.png)
+
+`pack update <latest.json> --game <folder>` is the player side. It reports one plain state (up to date, update
+available, feed unreachable, a different pack, or newer than the feed) and, only when asked, stages and applies:
+
+![pack update check](docs/media/feed-check.png)
+![pack update apply](docs/media/feed-apply.png)
+![the folders afterwards](docs/media/feed-tree.png)
+![pack update when current](docs/media/feed-uptodate.png)
+
+- Downloads go to `mods-staged/<fingerprint>/`; each file is kept only if its sha256 and size match the feed.
+  A staged file with the right hash is skipped, so an interrupted download resumes.
+- `plan.json` (format `arbor-plan/1`) lists what to add and what to move aside. `--apply` copies `mods/` to
+  `mods-backup/<time>/` first, moves replaced jars (and, with `--match-exactly`, extra jars) to
+  `mods-disabled/<time>/`, installs, verifies, and restores the backup on any failure. Nothing is deleted.
+- Never downgrades, never follows a feed for another pack, and an unreachable feed is a quiet state, not an error.
+- Run `--apply` only while the game is closed. Mods are code: only follow feeds you trust.
+
 ## Docs
 
 - [docs/pack-format.md](docs/pack-format.md): the pack file and lock file, versioned.

@@ -16,3 +16,13 @@ mkdir player; cp $FIX/homes-0.1.0.jar $FIX/pets-0.1.0.jar player/
 shot core-diff.png "pack diff player/" $HERE/pack diff player
 cp "$W/mods/kdr-0.1.0.jar" /dev/null; printf x >> "$W/mods/kdr-0.1.0.jar"
 shot core-drift.png "pack verify   (a jar was rebuilt)" $HERE/pack verify || true
+
+# --- feed and update captures ---
+cp $FIX/kdr-0.1.0.jar "$W/mods/"; rm -rf "$W/site" "$W/game"; mkdir -p "$W/game/mods"
+shot feed-publish.png "pack publish site/" $HERE/pack publish site
+cp $FIX/homes-0.1.0.jar $FIX/pets-0.1.0.jar "$W/game/mods/"
+shot feed-check.png "pack update site/latest.json --game game" $HERE/pack update site/latest.json --game game
+shot feed-apply.png "pack update site/latest.json --game game --apply --match-exactly" $HERE/pack update site/latest.json --game game --apply --match-exactly
+shot feed-uptodate.png "pack update site/latest.json --game game" $HERE/pack update site/latest.json --game game
+(cd "$W/game" && ls mods mods-disabled/* | head -20 > "$W/ls.txt")
+shot feed-tree.png "ls game/mods game/mods-disabled/*" cat "$W/ls.txt"
