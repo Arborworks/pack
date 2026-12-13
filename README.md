@@ -70,6 +70,29 @@ there is an error; a shared default key is only a warning because players can re
 Limit: a claim is an Arbor API call with a literal argument (`commands().command("home")`); names built at run
 time are not seen. The test mods are in `tests/modsrc` (`tools/build_test_mods.sh` rebuilds them).
 
+## Client profiles
+
+A player who joins servers with different mod sets keeps one profile per set. A profile is one Minecraft Launcher
+installation with its own game folder, so mods, worlds and settings stay apart. It launches with the Arbor agent
+pointed at the profile's own `mods` folder, using the same `-javaagent:<jar>=<mods>` shape as `dist/arbor-app.ps1`.
+
+```
+pack profile create Survival --agent-jar <arbor-agent.jar> --launcher-closed      # from the locked client set
+pack profile create Friends  --agent-jar <arbor-agent.jar> --launcher-closed --from-feed https://host/latest.json
+pack profile list
+pack profile remove Survival --launcher-closed
+```
+
+![creating a profile](docs/media/profile-create.png)
+![listing profiles](docs/media/profile-list.png)
+![the launcher file after two profiles](docs/media/profile-launcher.png)
+
+Safety: `launcher_profiles.json` is changed only with `--launcher-closed` (the launcher rewrites it while open),
+after a copy (`.before-pack` once, `.pack-backup` every time), through a temp file, and only the profile's own
+entry is touched. `remove` takes the installation out and moves the folder to `_removed/`; worlds are never deleted.
+`--from-feed` creates the profile and then matches the published set (hash-verified, with the update client's
+backup and rollback). The tests run against a temporary launcher file only.
+
 ## Docs
 
 - [docs/pack-format.md](docs/pack-format.md): the pack file and lock file, versioned.

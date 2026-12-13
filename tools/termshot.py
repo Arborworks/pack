@@ -67,5 +67,7 @@ if __name__ == "__main__":
     r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
                        universal_newlines=True)
     text = "$ " + title + "\n" + r.stdout
+    if os.environ.get("TERMSHOT_STRIP"):
+        text = text.replace(os.environ["TERMSHOT_STRIP"], "...")
     render(out, title, text)
     print("wrote", out, "(exit %d)" % r.returncode)

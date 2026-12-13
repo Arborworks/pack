@@ -3,6 +3,7 @@
 set -e
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 W=$(mktemp -d)
+export TERMSHOT_STRIP="$W"
 FIX=$HERE/tests/fixtures
 shot() { out=$1; title=$2; shift 2; (cd "$W" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/$out" "$title" -- "$@"); }
 P="python3 $HERE/pack"
@@ -33,3 +34,19 @@ cp $FIX/homes-0.1.0.jar $FIX/kdr-0.1.0.jar $FIX/mailboxes-0.1.0.jar $FIX/economy
 cp "$W/set-ok"/* "$W/set-bad/"; cp $FIX/clasha.jar $FIX/clashb.jar "$W/set-bad/"
 shot clash-ok.png "pack clash set-ok/    (six released Arborworks mods)" $HERE/pack clash set-ok || true
 shot clash-bad.png "pack clash set-bad/  (two test mods added)" $HERE/pack clash set-bad || true
+
+# --- profile captures (a throwaway launcher_profiles.json, never the real one) ---
+mkdir -p "$W/launcher"; printf '%s' '{"profiles":{"vanilla":{"name":"Vanilla","type":"latest-release"}},"version":3}' > "$W/launcher/launcher_profiles.json"
+L="--root $W/profiles --launcher $W/launcher/launcher_profiles.json"
+mkdir -p "$W/pk" && (cd "$W/pk" && $HERE/pack init smp >/dev/null && $HERE/pack add --side client $FIX/homes-0.1.0.jar $FIX/kdr-0.1.0.jar >/dev/null && $HERE/pack lock >/dev/null)
+(cd "$W/pk" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/profile-create.png" "pack profile create Survival --agent-jar .../arbor-agent.jar --launcher-closed" -- $HERE/pack profile create Survival --agent-jar "/opt/arbor/arbor-agent.jar" --launcher-closed $L | sed "s#$W#...#")
+(cd "$W/pk" && $HERE/pack profile create Friends --agent-jar /opt/arbor/arbor-agent.jar --launcher-closed $L --from-feed "$W/site/latest.json" >/dev/null)
+(cd "$W/pk" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/profile-list.png" "pack profile list" -- $HERE/pack profile list $L)
+python3 - "$W" <<'P' > "$W/lj.txt"
+import json,sys
+d=json.load(open(sys.argv[1]+"/launcher/launcher_profiles.json"))
+for k,v in d["profiles"].items():
+    print(k); 
+    for f in ("name","lastVersionId","gameDir"): print("   %-14s %s" % (f, str(v.get(f,"")).replace(sys.argv[1],"...")))
+P
+python3 "$HERE/tools/termshot.py" "$HERE/docs/media/profile-launcher.png" "launcher_profiles.json (one installation per profile)" -- cat "$W/lj.txt"
