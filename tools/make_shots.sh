@@ -74,3 +74,31 @@ $HERE/pack lock >/dev/null)
 (cd "$W/cp" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/config-scopes.png" "pack config scopes" -- $HERE/pack config scopes)
 (cd "$W/cp" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/config-check.png" "pack config check --server server" -- $HERE/pack config check --server server) || true
 (cd "$W/cp" && $HERE/pack config apply --server server >/dev/null; cat server/config/cfg-demo.properties > "$W/cp/after.txt"; python3 "$HERE/tools/termshot.py" "$HERE/docs/media/config-apply.png" "pack config apply --server server; cat server/config/cfg-demo.properties" -- cat "$W/cp/after.txt")
+
+# --- from-server captures: a stand-in server that speaks docs/mod-set-sync.md section 5 ---
+rm -rf "$W/g4"; mkdir -p "$W/g4/mods"; cp $FIX/pets-0.1.0.jar "$W/g4/mods/"
+python3 - "$FIX" "$HERE" <<'P' &
+import sys, os, http.server
+sys.path.insert(0, sys.argv[2])
+from arborpack.jarinfo import read_jar
+from arborpack.fingerprint import fingerprint
+fix = sys.argv[1]
+infos = [read_jar(os.path.join(fix, n)) for n in ("homes-0.1.0.jar", "kdr-0.1.0.jar", "mailboxes-0.1.0.jar")]
+by = {i["sha256"]: os.path.join(fix, i["file"]) for i in infos}
+fp = fingerprint((i["id"], i["version"], i["sha256"]) for i in infos)
+msg = "arbor-modset 1\nfp %s\npolicy warn\n" % fp + "".join("mod %s %s %s %d\n" % (i["id"], i["version"], i["sha256"], i["size"]) for i in infos)
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/modset.txt": b = msg.encode()
+        elif self.path.startswith("/mods/") and self.path[6:-4] in by: b = open(by[self.path[6:-4]], "rb").read()
+        else:
+            self.send_response(404); self.end_headers(); return
+        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", 25852), H).serve_forever()
+P
+SRV=$!
+sleep 1
+shot server-check.png "pack update --from-server play.example:25852   (match its mods)" $HERE/pack update --from-server 127.0.0.1:25852 --game g4
+shot server-apply.png "pack update --from-server play.example:25852 --apply --match-exactly" $HERE/pack update --from-server 127.0.0.1:25852 --game g4 --apply --match-exactly
+kill $SRV
