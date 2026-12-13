@@ -1,0 +1,18 @@
+# Run by the maintainer's own runner: on GitHub the job is skipped by its `if` (no minutes used);
+# localci runs it as actor `localci` and posts the result as the `localci` check on the PR.
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    if: github.actor == 'localci'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unit and integration tests
+        run: python3 -m unittest discover -s tests -v
