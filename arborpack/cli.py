@@ -169,6 +169,19 @@ def cmd_update(a):
     return 0
 
 
+def cmd_clash(a):
+    from . import clash
+    if a.folder:
+        res = clash.check_folder(a.folder)
+    else:
+        base, pf, lf = paths(a)
+        lock = load_lock(lf)
+        res = clash.check_jars([os.path.join(base, e["file"]) for s_ in SIDES for e in lock[s_]
+                                if s_ in a.sides])
+    print(clash.render(res, COLOR))
+    return 1 if any(p["severity"] == "error" for p in res["problems"]) else 0
+
+
 def build_parser():
     ap = argparse.ArgumentParser(prog="pack", description="Pack files and tools for Arbor mod sets.")
     ap.add_argument("--version", action="version", version="pack " + __version__)
@@ -206,6 +219,10 @@ def build_parser():
     s.add_argument("--match-exactly", action="store_true", help="also move mods the pack does not list aside")
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(fn=cmd_update)
+    s = sub.add_parser("clash", help="find mods that claim the same command, key, channel, item id or class")
+    s.add_argument("folder", nargs="?", help="a folder of jars (default: the locked pack)")
+    s.add_argument("--sides", nargs="+", choices=SIDES, default=list(SIDES))
+    s.set_defaults(fn=cmd_clash)
     s = sub.add_parser("fingerprint", help="arbor-fp1 of a folder of jars")
     s.add_argument("folder")
     s.set_defaults(fn=cmd_fingerprint)

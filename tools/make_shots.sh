@@ -26,3 +26,10 @@ shot feed-apply.png "pack update site/latest.json --game game --apply --match-ex
 shot feed-uptodate.png "pack update site/latest.json --game game" $HERE/pack update site/latest.json --game game
 (cd "$W/game" && ls mods mods-disabled/* | head -20 > "$W/ls.txt")
 shot feed-tree.png "ls game/mods game/mods-disabled/*" cat "$W/ls.txt"
+
+# --- clash captures ---
+mkdir -p "$W/set-ok" "$W/set-bad"
+cp $FIX/homes-0.1.0.jar $FIX/kdr-0.1.0.jar $FIX/mailboxes-0.1.0.jar $FIX/economy-0.2.0.jar $FIX/pets-0.1.0.jar $FIX/dsh-link-0.1.1.jar "$W/set-ok/"
+cp "$W/set-ok"/* "$W/set-bad/"; cp $FIX/clasha.jar $FIX/clashb.jar "$W/set-bad/"
+shot clash-ok.png "pack clash set-ok/    (six released Arborworks mods)" $HERE/pack clash set-ok || true
+shot clash-bad.png "pack clash set-bad/  (two test mods added)" $HERE/pack clash set-bad || true
