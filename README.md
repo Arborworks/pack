@@ -93,6 +93,27 @@ entry is touched. `remove` takes the installation out and moves the folder to `_
 `--from-feed` creates the profile and then matches the published set (hash-verified, with the update client's
 backup and rollback). The tests run against a temporary launcher file only.
 
+## API-drift doctor
+
+`pack doctor <mods folder> --against <jar...>` answers "which of my mods break on that build?" from bytecode alone.
+The reference is an Arbor API jar (a newer or older Arbor) and/or a game jar. Every call or field access a mod
+makes on a class from a package family the reference covers is looked up there, through super classes and
+interfaces; classes named in string constants (reflection) are checked too. Exit code 2 when something is broken.
+
+Against the current API every released mod is fine:
+
+![doctor against Arbor 0.7.0](docs/media/doctor-ok.png)
+
+Against an older API the result matches each mod's own `requires-arbor` line, now with the exact missing symbols:
+
+![doctor against Arbor 0.3.0](docs/media/doctor-old.png)
+
+`--json game-update.json` writes the ok and broken lists; `--disable-broken` moves broken jars to `mods-disabled/<time>/`
+next to the mods folder (never deletes). Limits: method return types are not compared (the argument list is), and a
+call made through reflection with a name built at run time is not seen.
+
+![switching broken mods off](docs/media/doctor-disable.png)
+
 ## Docs
 
 - [docs/pack-format.md](docs/pack-format.md): the pack file and lock file, versioned.

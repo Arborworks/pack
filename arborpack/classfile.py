@@ -55,7 +55,7 @@ class ClassFormatError(Exception):
 
 
 class ClassFile:
-    """name, super_name, interfaces, cp (list), methods [(name, desc, code bytes or None)]."""
+    """name, super_name, interfaces, cp (list), fields [(name, desc)], methods [(name, desc, code or None)]."""
 
     def __init__(self, data):
         self.data = data
@@ -71,8 +71,11 @@ class ClassFile:
         self.name = self.class_name(this)
         self.super_name = self.class_name(sup) if sup else None
         self.interfaces = [self.class_name(self._u2()) for _ in range(self._u2())]
-        for _ in range(self._u2()):           # fields
-            self._skip_member()
+        self.fields = []
+        for _ in range(self._u2()):
+            self._u2()
+            self.fields.append((self.utf(self._u2()), self.utf(self._u2())))
+            self._skip_attrs()
         self.methods = []
         for _ in range(self._u2()):
             self.methods.append(self._read_method())
@@ -140,10 +143,6 @@ class ClassFile:
             self._u2()
             ln = self._u4()
             self.pos += ln
-
-    def _skip_member(self):
-        self.pos += 6
-        self._skip_attrs()
 
     def _read_method(self):
         self._u2()

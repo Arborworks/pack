@@ -50,3 +50,9 @@ for k,v in d["profiles"].items():
     for f in ("name","lastVersionId","gameDir"): print("   %-14s %s" % (f, str(v.get(f,"")).replace(sys.argv[1],"...")))
 P
 python3 "$HERE/tools/termshot.py" "$HERE/docs/media/profile-launcher.png" "launcher_profiles.json (one installation per profile)" -- cat "$W/lj.txt"
+
+# --- doctor captures ---
+mkdir -p "$W/mods-now"; cp $FIX/homes-0.1.0.jar $FIX/kdr-0.1.0.jar $FIX/mailboxes-0.1.0.jar $FIX/economy-0.2.0.jar $FIX/pets-0.1.0.jar $FIX/dsh-link-0.1.1.jar "$W/mods-now/"
+shot doctor-ok.png "pack doctor mods/ --against arbor-api-0.7.0.jar" $HERE/pack doctor mods-now --against $FIX/api/arbor-api-0.7.0.jar || true
+shot doctor-old.png "pack doctor mods/ --against arbor-api-0.3.0.jar" $HERE/pack doctor mods-now --against $FIX/api/arbor-api-0.3.0.jar || true
+shot doctor-disable.png "pack doctor mods/ --against arbor-api-0.3.0.jar --disable-broken" $HERE/pack doctor mods-now --against $FIX/api/arbor-api-0.3.0.jar --disable-broken | tail -3 || true

@@ -216,6 +216,27 @@ def cmd_profile(a):
     return 0
 
 
+def cmd_doctor(a):
+    import json
+    import shutil
+    from . import doctor, update
+    folder = a.folder
+    if not os.path.isdir(folder):
+        raise PackError("%s is not a folder" % folder)
+    res = doctor.check_folder(folder, a.against)
+    print(doctor.render(res, COLOR))
+    if a.json:
+        atomic_write(a.json, json.dumps(res, indent=2) + "\n")
+        print("wrote %s" % a.json)
+    if res["broken"] and a.disable_broken:
+        dest = os.path.join(os.path.dirname(os.path.abspath(folder)), "mods-disabled", update.now_stamp())
+        os.makedirs(dest, exist_ok=True)
+        for e in res["broken"]:
+            shutil.move(os.path.join(folder, e["file"]), os.path.join(dest, e["file"]))
+        print("moved %d broken mod(s) to %s (not deleted; move them back to re-enable)" % (len(res["broken"]), dest))
+    return 2 if res["broken"] else 0
+
+
 def build_parser():
     ap = argparse.ArgumentParser(prog="pack", description="Pack files and tools for Arbor mod sets.")
     ap.add_argument("--version", action="version", version="pack " + __version__)
@@ -267,6 +288,12 @@ def build_parser():
     s.add_argument("--from-feed", help="match a published feed (latest.json) after creating")
     s.add_argument("--launcher-closed", action="store_true", help="confirm the Minecraft Launcher is closed")
     s.set_defaults(fn=cmd_profile)
+    s = sub.add_parser("doctor", help="which mods use classes or methods a newer/older Arbor or game build lacks")
+    s.add_argument("folder", help="a folder of mod jars")
+    s.add_argument("--against", nargs="+", required=True, help="reference jar(s): an Arbor API jar, a game jar")
+    s.add_argument("--json", help="also write the result (game-update style) to this file")
+    s.add_argument("--disable-broken", action="store_true", help="move broken mods to mods-disabled/ (never deletes)")
+    s.set_defaults(fn=cmd_doctor)
     s = sub.add_parser("fingerprint", help="arbor-fp1 of a folder of jars")
     s.add_argument("folder")
     s.set_defaults(fn=cmd_fingerprint)
