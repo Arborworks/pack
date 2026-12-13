@@ -54,6 +54,9 @@ def publish(base, lock, out, base_url="", now=None):
         "lock": {"url": prefix + LOCK_NAME, "sha256": hashlib.sha256(lock_text.encode()).hexdigest()},
         "mods": mods,
     }
+    if lock.get("resource_pack"):
+        from . import resourcepack
+        feed["resource_pack"] = resourcepack.publish(base, lock["resource_pack"], out, base_url)
     atomic_write(os.path.join(out, "latest.json"), dump(feed))
     return feed
 

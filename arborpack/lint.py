@@ -12,6 +12,7 @@ Findings are (severity, code, where, message). Errors always fail; warnings fail
   L008 warn   a jar file name that does not start with the mod id
   L009 warn   a pinned config key that is personal or undeclared (clients keep their own value)
   L010 error  one mod id in both lists with different versions
+  L011 error  a resource pack that the lock does not pin (no sha1: the game verifies the pack by it)
 """
 import ipaddress
 import json
@@ -110,6 +111,9 @@ def lint(pack_raw, lock=None):
     for mid, sides in ids.items():
         if len(sides) == 2 and len(set(sides.values())) > 1:
             add(("error", "L010", mid, "client has %s, server has %s" % (sides.get("client"), sides.get("server"))))
+    if isinstance(pack_raw.get("resource_pack"), dict) and lock is not None:
+        if not re.match(r"^[0-9a-f]{40}$", str((lock.get("resource_pack") or {}).get("sha1", ""))):
+            add(("error", "L011", "resource_pack", "the lock has no sha1 for the resource pack (run `pack lock`)"))
     if lock is not None:
         if lock.get("version") != pack_raw.get("version"):
             add(("error", "L006", "lock", "the lock is for version %s, the pack says %s" % (lock.get("version"), pack_raw.get("version"))))

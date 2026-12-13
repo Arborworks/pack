@@ -116,3 +116,20 @@ json.dump(p,open("arbor-pack.json","w"),indent=2)
 P
 python3 "$HERE/tools/termshot.py" "$HERE/docs/media/lint-problems.png" "pack lint --strict" -- $HERE/pack lint --strict) || true
 (cd "$W/pk" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/lint-clean.png" "pack lint --strict" -- $HERE/pack lint --strict) || true
+
+# --- resource pack captures ---
+mkdir -p "$W/rp/resourcepacks" "$W/rp/server"; cp $FIX/test-pack.zip "$W/rp/resourcepacks/world.zip"
+printf 'motd=my server\nserver-port=25565\n' > "$W/rp/server/server.properties"
+(cd "$W/rp" && $HERE/pack init smp >/dev/null && $HERE/pack add --side client $FIX/homes-0.1.0.jar >/dev/null && python3 - <<'P'
+import json
+p=json.load(open("arbor-pack.json")); p["resource_pack"]={"file":"resourcepacks/world.zip","required":True,"prompt":"Pack for the SMP"}
+json.dump(p,open("arbor-pack.json","w"),indent=2)
+P
+)
+(cd "$W/rp" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/rp-lock.png" "pack lock" -- $HERE/pack lock)
+(cd "$W/rp" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/rp-verify.png" "pack verify" -- $HERE/pack verify)
+(cd "$W/rp" && $HERE/pack publish site --base-url https://packs.example/smp >/dev/null; python3 - <<'P' > "$W/rp/feed-rp.txt"
+import json; print(json.dumps(json.load(open("site/latest.json"))["resource_pack"], indent=2))
+P
+python3 "$HERE/tools/termshot.py" "$HERE/docs/media/rp-feed.png" "latest.json: resource_pack" -- cat "$W/rp/feed-rp.txt")
+(cd "$W/rp" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/rp-apply.png" "pack resourcepack apply --server server --base-url https://packs.example/smp; cat server/server.properties" -- sh -c "$HERE/pack resourcepack apply --server server --base-url https://packs.example/smp; echo; cat server/server.properties")
