@@ -182,6 +182,40 @@ def cmd_clash(a):
     return 1 if any(p["severity"] == "error" for p in res["problems"]) else 0
 
 
+def cmd_profile(a):
+    from . import profiles, update
+    root = os.path.abspath(a.root)
+    if a.action == "list":
+        rows = profiles.list_profiles(root, a.launcher)
+        if not rows:
+            print("no profiles under %s" % root)
+        for n, game, live, rec in rows:
+            print("  %-14s %-10s %2d mod(s)  %s" % (n, rec.get("pack", "-") + " " + rec.get("version", ""),
+                                                  profiles.mod_count(game), c("32", "in launcher") if live else c("33", "not in launcher")))
+        return 0
+    if not a.launcher_closed and a.action in ("create", "remove"):
+        raise PackError("close the Minecraft Launcher first (it rewrites launcher_profiles.json), then add --launcher-closed")
+    if a.action == "create":
+        base, pf, lf = paths(a)
+        lock = load_lock(lf) if (a.from_lock or not a.from_feed) and os.path.exists(lf) else None
+        if not a.agent_jar:
+            raise PackError("--agent-jar is required (the arbor-agent.jar the profile should launch with)")
+        game, key = profiles.create(a.name, root, a.launcher, a.agent_jar, lock=lock, lock_dir=base)
+        print("created profile %s: %s" % (c("1", a.name), game))
+        if a.from_feed:
+            st, msg, feed, d = update.check(game, a.from_feed)
+            print(msg)
+            if st == update.UPDATE:
+                folder, plan = update.stage(game, a.from_feed, feed, d)
+                update.apply_plan(game, folder, log=lambda m: None)
+                print("matched %s %s: %d mod(s) installed" % (feed["pack"], feed["version"], len(plan["add"])))
+        print("launcher installation: Arbor: %s (key %s)" % (a.name, key))
+    else:
+        dest = profiles.remove(a.name, root, a.launcher)
+        print("removed %s from the launcher; its folder was moved to %s (nothing deleted)" % (a.name, dest))
+    return 0
+
+
 def build_parser():
     ap = argparse.ArgumentParser(prog="pack", description="Pack files and tools for Arbor mod sets.")
     ap.add_argument("--version", action="version", version="pack " + __version__)
@@ -223,6 +257,16 @@ def build_parser():
     s.add_argument("folder", nargs="?", help="a folder of jars (default: the locked pack)")
     s.add_argument("--sides", nargs="+", choices=SIDES, default=list(SIDES))
     s.set_defaults(fn=cmd_clash)
+    s = sub.add_parser("profile", help="one launcher installation per profile: create, list, remove")
+    s.add_argument("action", choices=["create", "list", "remove"])
+    s.add_argument("name", nargs="?")
+    s.add_argument("--root", default="profiles", help="folder that holds the profile game folders")
+    s.add_argument("--launcher", default=os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), ".minecraft", "launcher_profiles.json"))
+    s.add_argument("--agent-jar")
+    s.add_argument("--from-lock", action="store_true", help="copy the locked client jars (default when a lock exists)")
+    s.add_argument("--from-feed", help="match a published feed (latest.json) after creating")
+    s.add_argument("--launcher-closed", action="store_true", help="confirm the Minecraft Launcher is closed")
+    s.set_defaults(fn=cmd_profile)
     s = sub.add_parser("fingerprint", help="arbor-fp1 of a folder of jars")
     s.add_argument("folder")
     s.set_defaults(fn=cmd_fingerprint)
