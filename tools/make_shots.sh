@@ -62,3 +62,15 @@ rm -rf "$W/g2" "$W/g3"; mkdir -p "$W/g2/mods" "$W/g3/mods"
 (cd "$W/pk" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/bundle-make.png" "pack bundle smp.zip" -- $HERE/pack bundle "$W/smp.zip")
 shot bundle-update.png "pack update --from-bundle smp.zip --game g2 --apply   (no network)" $HERE/pack update --from-bundle smp.zip --game g2 --apply
 shot update-for-launch.png "pack update site/latest.json --game g3 --for-launch" $HERE/pack update site/latest.json --game g3 --for-launch
+
+# --- config pin captures ---
+mkdir -p "$W/cp/server/config"; printf '# my server\nvolume=3\nunrelated=keep me\n' > "$W/cp/server/config/cfg-demo.properties"
+(cd "$W/cp" && $HERE/pack init smp >/dev/null && $HERE/pack add --side client $FIX/cfgdemo.jar >/dev/null && python3 - <<'P'
+import json
+p=json.load(open("arbor-pack.json")); p["config"]={"cfg-demo":{"volume":11,"greeting":"bonjour","nickname":"Bob"}}
+json.dump(p,open("arbor-pack.json","w"),indent=2)
+P
+$HERE/pack lock >/dev/null)
+(cd "$W/cp" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/config-scopes.png" "pack config scopes" -- $HERE/pack config scopes)
+(cd "$W/cp" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/config-check.png" "pack config check --server server" -- $HERE/pack config check --server server) || true
+(cd "$W/cp" && $HERE/pack config apply --server server >/dev/null; cat server/config/cfg-demo.properties > "$W/cp/after.txt"; python3 "$HERE/tools/termshot.py" "$HERE/docs/media/config-apply.png" "pack config apply --server server; cat server/config/cfg-demo.properties" -- cat "$W/cp/after.txt")

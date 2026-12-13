@@ -199,7 +199,7 @@ def walk(code):
         i += 1 + ln
 
 
-def invoke_sites(cf):
+def invoke_sites(cf, statics=False):
     """Yield (method name, [constants seen since the previous call], (owner, name, desc)) per call.
 
     Constants are the strings and ints pushed by ldc / bipush / sipush / iconst since the last
@@ -223,11 +223,14 @@ def invoke_sites(cf):
                 consts.append(struct.unpack(">h", arg)[0])
             elif 0x02 <= op <= 0x08:
                 consts.append(op - 3)
+            elif statics and op == 0xb2:
+                o, n, _d = cf.member_ref((arg[0] << 8) | arg[1])
+                consts.append(("static", o, n))
             elif op in INVOKES:
                 idx = (arg[0] << 8) | arg[1]
                 ref = cf.member_ref(idx)
                 yield mname, consts, ref
-                # a no-argument call returning an API object (`ctx.commands()`) starts a new receiver;
+                # a statement-ending (void) call, or a no-argument call returning an API object (`ctx.commands()`) starts a new receiver;
                 # other calls (a factory like `ItemSpec.stand("x")`) leave the pending constants alone
-                if ref[2].startswith("()L") and "/arbor/api/" in ref[2]:
+                if ref[2].endswith(")V") or (ref[2].startswith("()L") and "/arbor/api/" in ref[2]):
                     consts = []

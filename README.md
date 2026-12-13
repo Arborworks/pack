@@ -90,6 +90,27 @@ rollback on failure).
 
 ![stage for the next launch](docs/media/update-for-launch.png)
 
+## Pinned config values
+
+The pack file's `config` object pins values per mod (`{"cfg-demo": {"volume": 11}}`; numbers and booleans are stored
+as text). It follows Arbor's shared and personal settings model (`docs/config-scopes.md` in Arborworks/arbor): a mod
+declares keys `SHARED` (the server's value applies, in memory only, while a player is joined) or leaves them
+personal. So the tool never writes a player's files. `pack config apply --server <dir>` writes the pinned values
+into the **server's** `config/<mod id>.properties`; shared keys then reach joined players through Arbor.
+
+`pack lock` reads each mod's `config.declare(key, ConfigScope.SHARED[, needsRestart])` calls from its bytecode and
+records, per pinned key, shared, shared (needs restart), personal or undeclared (personal in Arbor):
+
+![pack config scopes](docs/media/config-scopes.png)
+
+- `pack config check --server <dir>` lists values that differ (exit 1), `apply` writes them (`--dry-run` first).
+- Other lines and comments in the file stay; the old file is kept as `<mod>.properties.bak-<time>`; writes are atomic.
+- A pinned personal or undeclared key only sets the server's own file: clients keep their own value, and `scopes` says so.
+
+![server file after apply](docs/media/config-apply.png)
+
+Needs a mod built for an Arbor that has `ModConfig.declare` (0.8.0); older mods show their keys as undeclared.
+
 ## Client profiles
 
 A player who joins servers with different mod sets keeps one profile per set. A profile is one Minecraft Launcher

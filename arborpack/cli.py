@@ -283,6 +283,41 @@ def cmd_doctor(a):
     return 2 if res["broken"] else 0
 
 
+def cmd_config(a):
+    from . import config as cfg
+    base, pf, lf = paths(a)
+    lock = load_lock(lf)
+    pins = lock.get("config", {})
+    if not pins:
+        print("the pack pins no config values (add a \"config\" object to arbor-pack.json and run `pack lock`)")
+        return 0
+    if a.action == "scopes":
+        jars = [os.path.join(base, e["file"]) for s_ in SIDES for e in lock[s_]]
+        for mod, key, val, kind in cfg.scope_report(pins, jars):
+            note = {"personal": "clients keep their own value", "undeclared": "personal in Arbor: clients keep their own value",
+                    "unknown mod": "no such mod in the pack"}.get(kind, "")
+            col = "32" if kind.startswith("shared") else "33"
+            print("  %-12s %-12s = %-10s %s  %s" % (mod, key, val, c(col, kind), note))
+        return 0
+    sd = os.path.abspath(a.server)
+    if a.action == "check":
+        diffs = cfg.check(sd, pins)
+        for mod, key, want, have in diffs:
+            print("  %s %s.%s: pack says %s, server file has %s" % (c("33", "DIFF"), mod, key, want, have if have is not None else "(not set)"))
+        print(c("32", "server config matches the pack") if not diffs else "%d value(s) differ; run `pack config apply`" % len(diffs))
+        return 1 if diffs else 0
+    if a.dry_run:
+        for mod, key, want, have in cfg.check(sd, pins):
+            print("  would set %s.%s = %s (now %s)" % (mod, key, want, have if have is not None else "(not set)"))
+        print("dry run: nothing written")
+        return 0
+    changed = cfg.apply(sd, pins)
+    for p in changed:
+        print("wrote %s (the old file is kept as %s.bak-<time>)" % (os.path.relpath(p, sd), os.path.basename(p)))
+    print(c("32", "done") if changed else "nothing to change")
+    return 0
+
+
 def build_parser():
     ap = argparse.ArgumentParser(prog="pack", description="Pack files and tools for Arbor mod sets.")
     ap.add_argument("--version", action="version", version="pack " + __version__)
@@ -351,6 +386,11 @@ def build_parser():
     s.add_argument("--json", help="also write the result (game-update style) to this file")
     s.add_argument("--disable-broken", action="store_true", help="move broken mods to mods-disabled/ (never deletes)")
     s.set_defaults(fn=cmd_doctor)
+    s = sub.add_parser("config", help="pinned config values: scopes / check / apply (server files only)")
+    s.add_argument("action", choices=["scopes", "check", "apply"])
+    s.add_argument("--server", default=".", help="the server folder that holds config/")
+    s.add_argument("--dry-run", action="store_true")
+    s.set_defaults(fn=cmd_config)
     s = sub.add_parser("fingerprint", help="arbor-fp1 of a folder of jars")
     s.add_argument("folder")
     s.set_defaults(fn=cmd_fingerprint)
