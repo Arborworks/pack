@@ -92,6 +92,9 @@ def validate_pack(p):
             f = m.get("file")
             if f and (os.path.isabs(f) or ".." in re.split(r"[\\/]", f)):
                 errs.append("%s: file must be a relative path without .." % where)
+    if "resource_pack" in p:
+        from .resourcepack import validate as _vrp
+        errs.extend(_vrp(p["resource_pack"]))
     if "config" in p:
         from .config import normalize
         try:
@@ -133,7 +136,7 @@ def load_lock(path):
     return lock
 
 
-def build_lock(pack, base_dir, fetch=None):
+def build_lock(pack, base_dir, fetch=None, fetch_rp=None):
     """Resolve every mod to a file, read it, check it against the pack, pin hashes.
 
     fetch(url, dest_dir) -> path is used for url-only entries (optional).
@@ -166,6 +169,9 @@ def build_lock(pack, base_dir, fetch=None):
         entries.sort(key=lambda e: e["id"])
         lock[side] = entries
         lock[side + "_fingerprint"] = of_infos(infos)
+    if pack.get("resource_pack"):
+        from . import resourcepack as rpk
+        lock["resource_pack"] = rpk.build_lock_entry(pack["resource_pack"], pack["pack"], base_dir, fetch_rp)
     if pack.get("config"):
         from . import config as cfg
         lock["config"] = cfg.normalize(pack["config"])

@@ -25,6 +25,19 @@ def paths(args):
     return base, os.path.join(base, PACK_NAME), os.path.join(base, LOCK_NAME)
 
 
+def fetch_to_temp(url, limit):
+    """Download a url-only resource pack once, to hash it (the temp file is removed by the caller)."""
+    from . import feed as feedmod
+    try:
+        data = feedmod.fetch_bytes(url, limit=limit, timeout=60)
+    except OSError as e:
+        raise PackError("could not download %s to hash it: %s" % (url, e))
+    fd, tmp = tempfile.mkstemp(suffix=".zip")
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    return tmp
+
+
 def cmd_init(a):
     base, pf, _ = paths(a)
     if os.path.exists(pf):
@@ -71,13 +84,17 @@ def cmd_add(a):
 def cmd_lock(a):
     base, pf, lf = paths(a)
     p = load_pack(pf)
-    lock = build_lock(p, base)
+    lock = build_lock(p, base, fetch_rp=fetch_to_temp)
     if a.dry_run:
         print("dry run: would write %s" % LOCK_NAME)
     else:
         atomic_write(lf, dump(lock))
     for side in SIDES:
         print("%s: %d mod(s), fingerprint %s" % (side, len(lock[side]), c("1", lock[side + "_fingerprint"])))
+    if lock.get("resource_pack"):
+        rp = lock["resource_pack"]
+        print("resource pack: sha1 %s, %d bytes, id %s%s" % (c("1", rp["sha1"]), rp["size"], rp["id"],
+                                                          ", required" if rp["required"] else ""))
     return 0
 
 
@@ -98,6 +115,10 @@ def cmd_verify(a):
         for e in lock[side]:
             ok = not any(e["file"] in x for x in probs)
             print("  %s %-8s %s %s" % (c("32", "OK   ") if ok else c("31", "DRIFT"), side, e["id"], e["version"]))
+    if lock.get("resource_pack"):
+        rp_ok = not any("resource pack" in x for x in probs)
+        print("  %s %-8s %s" % (c("32", "OK   ") if rp_ok else c("31", "DRIFT"), "resource", "pack " + lock["resource_pack"]["sha1"][:12]
+                                + ("" if lock["resource_pack"].get("file") else " (url only: hash taken from the lock)")))
     for pr in probs:
         print(c("31", "problem: ") + pr)
     print("%s: %s" % (lock["pack"], c("32", "verified") if not probs else c("31", "%d problem(s)" % len(probs))))
@@ -334,6 +355,32 @@ def cmd_lint(a):
     return 1 if fail else 0
 
 
+def cmd_resourcepack(a):
+    from . import resourcepack
+    base, pf, lf = paths(a)
+    lock = load_lock(lf)
+    rp = lock.get("resource_pack")
+    if not rp:
+        raise PackError("the pack has no resource_pack (add one to arbor-pack.json and run `pack lock`)")
+    rp = dict(rp)
+    if a.url:
+        rp["url"] = a.url
+    elif not rp.get("url") and a.base_url:
+        rp["url"] = a.base_url.rstrip("/") + "/resourcepack/%s.zip" % rp["sha1"]
+    props = resourcepack.properties(rp)
+    if a.action == "props":
+        for k, v in props:
+            print("%s=%s" % (k, v))
+        return 0
+    changed = resourcepack.apply_properties(os.path.abspath(a.server), rp)
+    if changed:
+        print("server.properties: set %s (the old file is kept as server.properties.bak-<time>)" % ", ".join(changed))
+        print("restart the server for it to take effect; players are asked to download it on joining")
+    else:
+        print("server.properties already matches the pack")
+    return 0
+
+
 def build_parser():
     ap = argparse.ArgumentParser(prog="pack", description="Pack files and tools for Arbor mod sets.")
     ap.add_argument("--version", action="version", version="pack " + __version__)
@@ -413,6 +460,12 @@ def build_parser():
     s.add_argument("--strict", action="store_true", help="warnings fail too")
     s.add_argument("--json", help="also write the findings to this file")
     s.set_defaults(fn=cmd_lint)
+    s = sub.add_parser("resourcepack", help="the pack's resource pack: print or write the server.properties lines")
+    s.add_argument("action", choices=["props", "apply"])
+    s.add_argument("--server", default=".", help="the server folder that holds server.properties")
+    s.add_argument("--url", help="the absolute URL players download the pack from")
+    s.add_argument("--base-url", default="", help="where the published folder is served (adds resourcepack/<sha1>.zip)")
+    s.set_defaults(fn=cmd_resourcepack)
     s = sub.add_parser("fingerprint", help="arbor-fp1 of a folder of jars")
     s.add_argument("folder")
     s.set_defaults(fn=cmd_fingerprint)

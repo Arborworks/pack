@@ -35,6 +35,7 @@ format number, never an edit.
 | `*.id`, `*.version` | Must equal the jar's `arbor-mod.properties`; `pack lock` refuses a mismatch. |
 | `*.file` | Path inside the pack folder (relative, no `..`). |
 | `*.url` | Optional published download URL for this mod (a mirror; the server's own endpoint stays the default). |
+| `resource_pack` | Optional `{file or url, required, prompt}`: the resource pack pushed to joining players. `pack lock` pins sha1, sha256, size and id in `resource_pack`; the feed repeats `url`, `sha1`, `size`, `id`, `required`, `prompt`. |
 | `config` | Optional `{modId: {key: value}}` pins (strings, numbers, booleans; a mod id must be in the pack). `pack lock` records them with each key's declared scope in `config_scopes`; `pack config apply` writes them into the server's files only. |
 
 A mod needs a `file` or a `url`. Duplicate ids within one list are refused.

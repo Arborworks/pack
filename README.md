@@ -198,6 +198,42 @@ too, for CI.
 `--json file` writes the findings. A bare dotted quad in prose is only reported when it is a private address, because
 `26.3.1.2` is also a version.
 
+## Resource pack
+
+The pack file's `resource_pack` object (`{"file": "resourcepacks/world.zip", "required": true, "prompt": "..."}`, or a
+`url`) says what the game and Arbor push today: `resource-pack`, `resource-pack-sha1`, `resource-pack-id`,
+`require-resource-pack` and `resource-pack-prompt` in `server.properties`.
+
+![pack lock pins the pack's sha1](docs/media/rp-lock.png)
+
+- `pack lock` pins `sha1` (what the game verifies), `sha256`, the size and a stable id (a UUID derived from the pack
+  name and the sha1, so a changed pack makes clients download it again). A zip without `pack.mcmeta` is refused. A
+  url-only pack is downloaded once to hash it.
+- `pack verify` re-hashes the local zip against the lock, so a pack edited after locking is DRIFT.
+- `pack publish` copies the zip to `resourcepack/<sha1>.zip` and the feed carries `url`, `sha1`, `size`, `id`,
+  `required` and `prompt`; `pack serve` serves it like everything else in the folder.
+- `pack resourcepack props|apply --server <dir> [--base-url <where the folder is served> | --url <url>]` prints or
+  writes the properties. Other lines stay, one `.bak-<time>` copy is kept, and the URL must be absolute.
+
+![pack verify with a resource pack](docs/media/rp-verify.png)
+![the feed's resource_pack](docs/media/rp-feed.png)
+![writing server.properties](docs/media/rp-apply.png)
+
+Proven against a real Arbor server (`tools/real-pack-push-check.sh`): the pack tool locks, publishes and serves the
+zip and writes `server.properties`; the real server pushes it; Arbor's test bot receives the push and fetches the pack
+from `pack serve`, and the sha1 matches.
+
+![the real push](docs/media/real-push.png)
+
+## Proven against a real Arbor server
+
+`tools/real-server-check.sh` starts a real Arbor server (built from Arborworks/arbor#92, the download endpoint) with
+three client mods and the endpoint on loopback, runs `pack update --from-server` against it from a folder with a
+different mod, and checks that the folder's fingerprint equals the one the server logs. No mismatch was found: the
+endpoint's `/modset.txt` and `/mods/<sha256>.jar` are read as the spec describes.
+
+![from-server against a real server](docs/media/real-server.png)
+
 ## Docs
 
 - [docs/pack-format.md](docs/pack-format.md): the pack file and lock file, versioned.
