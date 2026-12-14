@@ -109,6 +109,22 @@ def stage(game, feed_loc, feed, d, match_exactly=False):
     return folder, plan
 
 
+KEEP_BACKUPS = 5      # the newest five full copies of mods/ (docs/mod-set-sync.md section 4)
+
+
+def prune_backups(game, keep):
+    root = os.path.join(game, "mods-backup")
+    sets = sorted(d for d in os.listdir(root) if os.path.isdir(os.path.join(root, d)))
+    for old in sets[:-keep] if keep else sets:
+        shutil.rmtree(os.path.join(root, old))
+
+
+def write_pending(game, fingerprint):
+    """The apply-at-launch slot Arbor reads in its premain: one slot, newest wins."""
+    atomic_write(os.path.join(game, "mods-staged", "pending.json"),
+                 dump({"format": "arbor-pending/1", "fingerprint": fingerprint}))
+
+
 def apply_plan(game, folder, log=print):
     """Apply a staged plan: backup, move aside, move in, verify, roll back on any failure."""
     with open(os.path.join(folder, "plan.json"), encoding="utf-8") as f:
@@ -125,6 +141,7 @@ def apply_plan(game, folder, log=print):
     backup = os.path.join(game, "mods-backup", stamp)
     shutil.copytree(mods, backup)
     log("backup: %s" % backup)
+    prune_backups(game, KEEP_BACKUPS)
     disabled = os.path.join(game, "mods-disabled", stamp)
     moved_in = []
     try:

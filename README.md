@@ -70,6 +70,26 @@ there is an error; a shared default key is only a warning because players can re
 Limit: a claim is an Arbor API call with a literal argument (`commands().command("home")`); names built at run
 time are not seen. The test mods are in `tests/modsrc` (`tools/build_test_mods.sh` rebuilds them).
 
+## Offline and LAN sharing, and apply at launch
+
+`pack bundle smp.zip` packs the feed (`latest.json`, the lock, every client jar by hash) and a `SHA256SUMS` into one
+file for a USB stick or a chat. `pack update --from-bundle smp.zip --game <dir>` works with no network: the bundle
+is extracted to a temporary folder (only the five expected kinds of name are accepted, so no path comes from the
+archive), every file is checked against `SHA256SUMS`, and then the normal update flow runs.
+
+![making a bundle](docs/media/bundle-make.png)
+![updating from a bundle](docs/media/bundle-update.png)
+
+`pack serve site/ --bind <LAN address>` shares a published folder read-only (GET only, no directory listing; the
+default bind is this machine only).
+
+`pack update ... --for-launch` stages the jars and writes `mods-staged/pending.json`, so Arbor applies the set at
+its next launch, before any mod loads, following the same rules as section 4 of Arbor's `docs/mod-set-sync.md`
+(re-hash, full backup in `mods-backup/<stamp>/` with the newest five kept, replaced jars to `mods-disabled/<stamp>/`,
+rollback on failure).
+
+![stage for the next launch](docs/media/update-for-launch.png)
+
 ## Client profiles
 
 A player who joins servers with different mod sets keeps one profile per set. A profile is one Minecraft Launcher
