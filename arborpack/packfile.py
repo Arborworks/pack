@@ -92,6 +92,17 @@ def validate_pack(p):
             f = m.get("file")
             if f and (os.path.isabs(f) or ".." in re.split(r"[\\/]", f)):
                 errs.append("%s: file must be a relative path without .." % where)
+    if "config" in p:
+        from .config import normalize
+        try:
+            normalize(p["config"])
+        except PackError as e:
+            errs.append(str(e))
+        else:
+            known = {m["id"] for side in SIDES for m in p.get(side, []) if isinstance(m, dict)}
+            for mod in p["config"]:
+                if mod not in known:
+                    errs.append("config.%s: no mod with that id in the pack" % mod)
     return errs
 
 
@@ -156,7 +167,12 @@ def build_lock(pack, base_dir, fetch=None):
         lock[side] = entries
         lock[side + "_fingerprint"] = of_infos(infos)
     if pack.get("config"):
-        lock["config"] = pack["config"]
+        from . import config as cfg
+        lock["config"] = cfg.normalize(pack["config"])
+        jars = [os.path.join(base_dir, e["file"]) for side in SIDES for e in lock[side]]
+        lock["config_scopes"] = {}
+        for mod, key, _v, kind in cfg.scope_report(lock["config"], jars):
+            lock["config_scopes"].setdefault(mod, {})[key] = kind
     return lock
 
 

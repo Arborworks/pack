@@ -35,7 +35,7 @@ format number, never an edit.
 | `*.id`, `*.version` | Must equal the jar's `arbor-mod.properties`; `pack lock` refuses a mismatch. |
 | `*.file` | Path inside the pack folder (relative, no `..`). |
 | `*.url` | Optional published download URL for this mod (a mirror; the server's own endpoint stays the default). |
-| `config` | Optional per-mod values the pack pins. Carried into the lock; not yet applied by any tool. |
+| `config` | Optional `{modId: {key: value}}` pins (strings, numbers, booleans; a mod id must be in the pack). `pack lock` records them with each key's declared scope in `config_scopes`; `pack config apply` writes them into the server's files only. |
 
 A mod needs a `file` or a `url`. Duplicate ids within one list are refused.
 
