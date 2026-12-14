@@ -321,6 +321,19 @@ def cmd_config(a):
     return 0
 
 
+def cmd_lint(a):
+    import json
+    from . import lint
+    base, pf, lf = paths(a)
+    raw, lock, early = lint.load_for_lint(pf, lf)
+    findings = early or lint.lint(raw, lock)
+    text, fail = lint.render(findings, a.strict, COLOR)
+    print(text)
+    if a.json:
+        atomic_write(a.json, json.dumps([dict(zip(("severity", "code", "where", "message"), x)) for x in findings], indent=2) + "\n")
+    return 1 if fail else 0
+
+
 def build_parser():
     ap = argparse.ArgumentParser(prog="pack", description="Pack files and tools for Arbor mod sets.")
     ap.add_argument("--version", action="version", version="pack " + __version__)
@@ -396,6 +409,10 @@ def build_parser():
     s.add_argument("--server", default=".", help="the server folder that holds config/")
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(fn=cmd_config)
+    s = sub.add_parser("lint", help="check the pack file and lock before publishing (--strict for CI)")
+    s.add_argument("--strict", action="store_true", help="warnings fail too")
+    s.add_argument("--json", help="also write the findings to this file")
+    s.set_defaults(fn=cmd_lint)
     s = sub.add_parser("fingerprint", help="arbor-fp1 of a folder of jars")
     s.add_argument("folder")
     s.set_defaults(fn=cmd_fingerprint)

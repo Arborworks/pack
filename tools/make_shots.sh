@@ -102,3 +102,17 @@ sleep 1
 shot server-check.png "pack update --from-server play.example:25852   (match its mods)" $HERE/pack update --from-server 127.0.0.1:25852 --game g4
 shot server-apply.png "pack update --from-server play.example:25852 --apply --match-exactly" $HERE/pack update --from-server 127.0.0.1:25852 --game g4 --apply --match-exactly
 kill $SRV
+
+# --- lint captures ---
+mkdir -p "$W/lp"
+(cd "$W/lp" && $HERE/pack init smp >/dev/null && $HERE/pack add --side client $FIX/homes-0.1.0.jar $FIX/kdr-0.1.0.jar >/dev/null)
+(cd "$W/lp" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/lint-nolock.png" "pack lint   (before pack lock)" -- $HERE/pack lint) || true
+(cd "$W/lp" && $HERE/pack lock >/dev/null && python3 - <<'P'
+import json
+p=json.load(open("arbor-pack.json"))
+p["whatsnew"]="Join the test box at 192.168.1.20, mirror at http://93.184.216.34/pack"
+p["client"][1]["file"]="mods/kdr-0.1.0.jar"; p["server"].append({"id":"kdr","version":"0.0.9","file":"mods/kdr-0.1.0.jar"})
+json.dump(p,open("arbor-pack.json","w"),indent=2)
+P
+python3 "$HERE/tools/termshot.py" "$HERE/docs/media/lint-problems.png" "pack lint --strict" -- $HERE/pack lint --strict) || true
+(cd "$W/pk" && python3 "$HERE/tools/termshot.py" "$HERE/docs/media/lint-clean.png" "pack lint --strict" -- $HERE/pack lint --strict) || true
