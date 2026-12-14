@@ -53,6 +53,8 @@ def check(game, feed_loc):
     except (OSError, ValueError) as e:
         return OFFLINE, "Could not reach %s (%s). Nothing is wrong; try again later." % (feed_loc, e), None, None
     rec = read_record(game)
+    if feed.get("source"):
+        feed["pack"] = rec.get("pack", "")      # a server has no pack name: stay on this install's
     if rec.get("pack") and rec["pack"] != feed["pack"]:
         return OTHER_PACK, "This install follows pack %s; the feed is for pack %s. Nothing was changed." % (
             rec["pack"], feed["pack"]), feed, None
@@ -61,10 +63,13 @@ def check(game, feed_loc):
     want = [(m["id"], m["version"], m["sha256"]) for m in feed["mods"]]
     d = diff_sets(want, have)
     if of_infos(infos) == feed["fingerprint"]:
-        return UP_TO_DATE, "Up to date: %s %s (%s)." % (feed["pack"], feed["version"], feed["fingerprint"]), feed, d
-    if rec.get("version") and feedmod.vkey(rec["version"]) > feedmod.vkey(feed["version"]):
+        what = "the server's set" if feed.get("source") else "%s %s" % (feed["pack"], feed["version"])
+        return UP_TO_DATE, "Up to date: %s (%s)." % (what, feed["fingerprint"]), feed, d
+    if feed["version"] and rec.get("version") and feedmod.vkey(rec["version"]) > feedmod.vkey(feed["version"]):
         return NEWER, "This install (%s) is newer than the feed (%s); never downgrading." % (
             rec["version"], feed["version"]), feed, d
+    if feed.get("source"):
+        return UPDATE, "The server's client mods (%s) differ from yours." % feed["fingerprint"], feed, d
     return UPDATE, "Update available: %s %s -> %s." % (feed["pack"], rec.get("version", "unknown"), feed["version"]), feed, d
 
 
@@ -84,6 +89,17 @@ def _download_verified(url, dest, sha256, size):
     return True
 
 
+def _download_any(urls, dest, sha256, size):
+    """Try each URL in order (a mirror first, then the server's own endpoint); the hash decides."""
+    last = None
+    for url in urls:
+        try:
+            return _download_verified(url, dest, sha256, size)
+        except (OSError, PackError) as e:
+            last = e
+    raise last if isinstance(last, PackError) else PackError("could not download %s: %s" % (urls[-1], last))
+
+
 def stage(game, feed_loc, feed, d, match_exactly=False):
     """Download what is missing or different into mods-staged/<fp>/ and write plan.json."""
     folder = os.path.join(game, "mods-staged", feed["fingerprint"])
@@ -96,7 +112,8 @@ def stage(game, feed_loc, feed, d, match_exactly=False):
     for mid in sorted(need):
         m = by_id[mid]
         fname = "%s-%s.jar" % (mid, m["version"])
-        _download_verified(feedmod.resolve(feed_loc, m["url"]), os.path.join(folder, fname), m["sha256"], m.get("size", 0))
+        _download_any([feedmod.resolve(feed_loc, x) for x in m.get("urls") or [m["url"]]],
+                      os.path.join(folder, fname), m["sha256"], m.get("size", 0))
         add.append({"id": mid, "version": m["version"], "sha256": m["sha256"], "file": fname})
         if mid in replaced:
             aside.append(infos[mid]["file"])

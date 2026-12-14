@@ -181,8 +181,11 @@ def cmd_update(a):
         cleanup = bundle.extract_bundle(a.from_bundle)
         a.feed = os.path.join(cleanup, "latest.json")
         print("bundle checked: every file matches SHA256SUMS")
+    elif a.from_server:
+        from . import modset
+        a.feed = modset.SCHEME + a.from_server
     elif not a.feed:
-        raise PackError("give a feed (URL or path of latest.json) or --from-bundle")
+        raise PackError("give a feed (URL or path of latest.json), --from-server host:port or --from-bundle")
     try:
         return _update(a, game)
     finally:
@@ -357,6 +360,8 @@ def build_parser():
     s.set_defaults(fn=cmd_serve)
     s = sub.add_parser("update", help="check a feed; --stage downloads, --apply installs (game closed)")
     s.add_argument("feed", nargs="?", help="URL or path of latest.json")
+    s.add_argument("--from-server", metavar="HOST:PORT",
+                   help="a server's own download endpoint (modsync.http-port): match its client mod set")
     s.add_argument("--from-bundle", help="a bundle zip made by `pack bundle` (offline sharing)")
     s.add_argument("--game", default=".", help="the game folder that holds mods/")
     s.add_argument("--stage", action="store_true")

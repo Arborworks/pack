@@ -97,6 +97,9 @@ def fetch_bytes(loc, limit=64 << 20, timeout=15):
 
 
 def read_feed(loc):
+    from . import modset
+    if loc.startswith(modset.SCHEME):
+        return modset.read(loc)
     data = fetch_bytes(loc, limit=1 << 20)
     try:
         feed = json.loads(data.decode("utf-8"))

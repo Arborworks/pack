@@ -111,6 +111,24 @@ records, per pinned key, shared, shared (needs restart), personal or undeclared 
 
 Needs a mod built for an Arbor that has `ModConfig.declare` (0.8.0); older mods show their keys as undeclared.
 
+## Match a server directly
+
+`pack update --from-server host:port --game <dir>` reads an Arbor server's own download endpoint
+(`modsync.http-port`; `docs/mod-set-sync.md` sections 3 and 5 in Arborworks/arbor): `GET /modset.txt` for the
+server's client set and `GET /mods/<sha256>.jar` for each jar. It needs no pack file and no feed. The result goes
+through the same stage, `--for-launch` and `--apply` steps, with `plan.json` fields `pack` and `version` empty as the spec says.
+
+![what differs from the server](docs/media/server-check.png)
+![matching the server](docs/media/server-apply.png)
+
+The message is not trusted: records are validated, the fingerprint is recomputed from the mod lines and a server
+whose `fp` does not match its own list is refused, a jar is kept only if its sha256 and size match, and a per-mod
+mirror URL is tried first with the server's own endpoint as the fallback (the hash decides either way).
+Unknown record kinds are ignored, as the spec requires. Mods are code: only match servers you trust.
+
+The tests (and the screenshots) use a stand-in server that serves the spec's exact format, because the endpoint
+in Arbor itself is being written in parallel; they should be re-run against the real one when it lands.
+
 ## Client profiles
 
 A player who joins servers with different mod sets keeps one profile per set. A profile is one Minecraft Launcher
