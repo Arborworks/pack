@@ -41,11 +41,12 @@ def fetch_to_temp(url, limit):
 def cmd_init(a):
     base, pf, _ = paths(a)
     if os.path.exists(pf):
-        raise PackError("%s already exists" % pf)
+        raise PackError("%s already exists; edit it, or run `pack init` in an empty folder" % pf)
     os.makedirs(os.path.join(base, "mods"), exist_ok=True)
     p = new_pack(a.name, a.minecraft, a.arbor)
     atomic_write(pf, dump(p))
     print("created %s (pack %s, Minecraft %s, Arbor %s)" % (PACK_NAME, a.name, a.minecraft, a.arbor))
+    print("next: `pack add <mod.jar> [--side client|server]` for each mod, then `pack lock`")
     return 0
 
 
@@ -133,6 +134,8 @@ def folder_infos(folder):
 def cmd_diff(a):
     """Compare the pack's client set with a mods folder (or another lock file)."""
     base, pf, lf = paths(a)
+    if not os.path.exists(a.other):
+        raise PackError("%s is neither a mods folder nor a lock file" % a.other)
     lock = load_lock(lf)
     want = entries_of(lock, a.side)
     if os.path.isdir(a.other):
@@ -183,7 +186,13 @@ def cmd_bundle(a):
 
 def cmd_serve(a):
     from . import bundle
-    srv = bundle.serve(os.path.abspath(a.folder), a.bind, a.port)
+    folder = os.path.abspath(a.folder)
+    if not os.path.isfile(os.path.join(folder, "latest.json")):
+        raise PackError("%s has no latest.json; point `pack serve` at the folder `pack publish` wrote" % a.folder)
+    try:
+        srv = bundle.serve(folder, a.bind, a.port)
+    except (OSError, OverflowError) as e:
+        raise PackError("cannot listen on %s:%s (%s); the port may be in use, try --port <other>" % (a.bind, a.port, e))
     where = "this machine only" if a.bind in ("127.0.0.1", "localhost") else "everyone who can reach %s" % a.bind
     print("serving %s on http://%s:%d/latest.json (read only; %s)" % (a.folder, a.bind, a.port, where))
     try:
@@ -263,6 +272,8 @@ def cmd_profile(a):
             print("  %-14s %-10s %2d mod(s)  %s" % (n, rec.get("pack", "-") + " " + rec.get("version", ""),
                                                   profiles.mod_count(game), c("32", "in launcher") if live else c("33", "not in launcher")))
         return 0
+    if a.action in ("create", "remove") and not a.name:
+        raise PackError("give the profile a name: `pack profile %s <name>`" % a.action)
     if not a.launcher_closed and a.action in ("create", "remove"):
         raise PackError("close the Minecraft Launcher first (it rewrites launcher_profiles.json), then add --launcher-closed")
     if a.action == "create":
