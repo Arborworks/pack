@@ -90,6 +90,33 @@ class Feed(unittest.TestCase):
         moved = [f for _, _, fs in os.walk(os.path.join(self.game, "mods-disabled")) for f in fs]
         self.assertEqual(moved, ["pets-0.1.0.jar"])
 
+    def test_unsafe_names_in_a_feed_are_refused(self):
+        state, msg, feed, d = update.check(self.game, self.url)
+        outside = os.path.join(self.game, "mods-staged", "escaped.jar")
+        for key, value in (("version", "../../escaped"), ("sha256", "../../zz")):
+            bad = json.loads(json.dumps(feed))
+            for m in bad["mods"]:
+                m[key] = value
+            with self.assertRaises(update.PackError):
+                update.stage(self.game, self.url, bad, d)
+            self.assertFalse(os.path.exists(outside))
+        self.assertEqual(os.listdir(os.path.join(self.game, "mods")), [])
+        with self.assertRaises(update.PackError):
+            update.staged_file_name({"id": "..\\x", "version": "1", "sha256": "0" * 64})
+
+    def test_a_plan_with_a_path_in_it_is_refused(self):
+        state, msg, feed, d = update.check(self.game, self.url)
+        folder, plan = update.stage(self.game, self.url, feed, d)
+        shutil.copyfile(os.path.join(folder, plan["add"][0]["file"]), os.path.join(folder, "..", "evil.jar"))
+        plan["add"][0]["file"] = "../evil.jar"      # the hash matches, only the name is wrong
+        with open(os.path.join(folder, "plan.json"), "w", encoding="utf-8") as fh:
+            json.dump(plan, fh)
+        with self.assertRaises(update.PackError):
+            update.apply_plan(self.game, folder, log=lambda *a: None)
+        self.assertEqual(os.listdir(os.path.join(self.game, "mods")), [])
+        self.assertFalse(os.path.exists(os.path.join(self.game, "evil.jar")))
+        self.assertFalse(os.path.exists(os.path.join(self.game, "mods-backup")))
+
     def test_bad_hash_is_thrown_away(self):
         state, msg, feed, d = update.check(self.game, self.url)
         victim = os.path.join(self.out, "mods", feed["mods"][0]["sha256"] + ".jar")
