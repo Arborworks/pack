@@ -9,6 +9,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 
@@ -23,6 +24,20 @@ PLAN_FORMAT = "arbor-plan/1"
 
 UP_TO_DATE, UPDATE, OFFLINE, OTHER_PACK, NEWER, PROBLEM = (
     "up-to-date", "update", "offline", "other-pack", "newer-than-feed", "problem")
+
+
+SAFE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
+SAFE_HASH = re.compile(r"^[0-9a-f]{64}$")
+
+
+def staged_file_name(m):
+    """The file name a mod is staged under. Feed values are untrusted: they must not reach outside the folder."""
+    if not (SAFE_NAME.match(m["id"]) and SAFE_NAME.match(m["version"]) and ".." not in m["id"] + m["version"]):
+        raise PackError("the feed names a mod with an unsafe id or version (%r, %r); nothing was downloaded" % (
+            m["id"], m["version"]))
+    if not SAFE_HASH.match(m["sha256"]):
+        raise PackError("the feed gives mod %s a sha256 that is not 64 hex digits; nothing was downloaded" % m["id"])
+    return "%s-%s.jar" % (m["id"], m["version"])
 
 
 def now_stamp():
@@ -109,9 +124,11 @@ def stage(game, feed_loc, feed, d, match_exactly=False):
     replaced = {a[0]: b for a, b in d["other_version"] + d["other_file"]}
     infos = {i["id"]: i for i in local_infos(game)}
     add, aside = [], []
+    for mid in sorted(need):     # check every name before the first download
+        staged_file_name(by_id[mid])
     for mid in sorted(need):
         m = by_id[mid]
-        fname = "%s-%s.jar" % (mid, m["version"])
+        fname = staged_file_name(m)
         _download_any([feedmod.resolve(feed_loc, x) for x in m.get("urls") or [m["url"]]],
                       os.path.join(folder, fname), m["sha256"], m.get("size", 0))
         add.append({"id": mid, "version": m["version"], "sha256": m["sha256"], "file": fname})
@@ -148,6 +165,9 @@ def apply_plan(game, folder, log=print):
         plan = json.load(f)
     if plan.get("format") != PLAN_FORMAT:
         raise PackError("unknown plan format %r" % plan.get("format"))
+    for name in [a["file"] for a in plan["add"]] + list(plan["move_aside"]):
+        if os.path.basename(name) != name or name in ("", ".", ".."):
+            raise PackError("the plan names %r, which is not a plain file name; nothing was changed" % name)
     for a in plan["add"]:
         p = os.path.join(folder, a["file"])
         if not os.path.isfile(p) or jarinfo.sha256_file(p) != a["sha256"]:
