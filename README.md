@@ -242,8 +242,11 @@ endpoint's `/modset.txt` and `/mods/<sha256>.jar` are read as the spec describes
 
 ## Safety rules
 
-Nothing here deletes a mod or touches a world. Every state-changing command has `--dry-run`, files are written
-atomically (temp file, then rename), and the tools only read jars.
+Nothing here deletes a mod or touches a world. Every state-changing command has `--dry-run`: `init`, `add`,
+`lock`, `publish`, `bundle`, `update`, `profile create|remove`, `doctor --disable-broken`, `config apply` and
+`resourcepack apply`. It runs the same checks, says what would change and writes nothing (`publish` and `bundle` build
+their result in a temporary folder and throw it away). Files are written atomically (temp file, then rename), and the
+tools only read jars.
 
 ## Tests
 
