@@ -42,6 +42,9 @@ def cmd_init(a):
     base, pf, _ = paths(a)
     if os.path.exists(pf):
         raise PackError("%s already exists; edit it, or run `pack init` in an empty folder" % pf)
+    if a.dry_run:
+        print("dry run: would create %s (pack %s, Minecraft %s, Arbor %s)" % (PACK_NAME, a.name, a.minecraft, a.arbor))
+        return 0
     os.makedirs(os.path.join(base, "mods"), exist_ok=True)
     p = new_pack(a.name, a.minecraft, a.arbor)
     atomic_write(pf, dump(p))
@@ -53,6 +56,7 @@ def cmd_init(a):
 def cmd_add(a):
     base, pf, _ = paths(a)
     p = load_pack(pf)
+    copies = {}      # dest -> (jar, sha256); copied only after every jar was read and checked
     for jar in a.jars:
         info = jarinfo.read_jar(jar)
         dest_rel = "mods/" + info["file"]
@@ -60,8 +64,9 @@ def cmd_add(a):
         if os.path.abspath(jar) != dest:
             if os.path.exists(dest) and jarinfo.sha256_file(dest) != info["sha256"]:
                 raise PackError("%s exists with other bytes; remove it first" % dest_rel)
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            shutil.copyfile(jar, dest)
+            if dest in copies and copies[dest][1] != info["sha256"]:
+                raise PackError("two of the jars are named %s but have other bytes; rename one" % info["file"])
+            copies[dest] = (jar, info["sha256"])
         entry = {"id": info["id"], "version": info["version"], "file": dest_rel}
         if a.url:
             entry["url"] = a.url
@@ -78,6 +83,9 @@ def cmd_add(a):
     if a.dry_run:
         print("dry run: nothing written")
     else:
+        for dest, (jar, _) in copies.items():
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.copyfile(jar, dest)
         atomic_write(pf, dump(p))
     return 0
 
@@ -163,6 +171,12 @@ def cmd_publish(a):
     from . import feed
     base, pf, lf = paths(a)
     lock = load_lock(lf)
+    if a.dry_run:
+        with tempfile.TemporaryDirectory() as tmp:      # the real checks and feed, thrown away afterwards
+            f = feed.publish(base, lock, tmp, a.base_url)
+        print("dry run: would publish %s %s to %s (fingerprint %s, %d mod(s))"
+              % (f["pack"], f["version"], a.out, f["fingerprint"], len(f["mods"])))
+        return 0
     f = feed.publish(base, lock, os.path.abspath(a.out), a.base_url)
     print("published %s %s to %s" % (f["pack"], f["version"], a.out))
     print("  latest.json  fingerprint %s, %d mod(s)" % (c("1", f["fingerprint"]), len(f["mods"])))
@@ -177,6 +191,12 @@ def cmd_bundle(a):
     with tempfile.TemporaryDirectory() as tmp:
         base, pf, lf = paths(a)
         feedmod.publish(base, load_lock(lf), tmp, "")
+        if a.dry_run:
+            trial = os.path.join(tmp, "bundle.zip")
+            f, n = bundle.make_bundle(tmp, trial)
+            print("dry run: would write bundle %s: %s %s, %d file(s), %d bytes"
+                  % (a.out, f["pack"], f["version"], n, os.path.getsize(trial)))
+            return 0
         f, n = bundle.make_bundle(tmp, out)
     print("bundle %s: %s %s, %d file(s), %d bytes" % (a.out, f["pack"], f["version"], n, os.path.getsize(out)))
     print("  share the one file (USB stick, chat, LAN share); players run `pack update --from-bundle %s --game <dir>`"
@@ -274,14 +294,27 @@ def cmd_profile(a):
         return 0
     if a.action in ("create", "remove") and not a.name:
         raise PackError("give the profile a name: `pack profile %s <name>`" % a.action)
-    if not a.launcher_closed and a.action in ("create", "remove"):
+    if not a.launcher_closed and not a.dry_run and a.action in ("create", "remove"):
         raise PackError("close the Minecraft Launcher first (it rewrites launcher_profiles.json), then add --launcher-closed")
     if a.action == "create":
         base, pf, lf = paths(a)
         lock = load_lock(lf) if (a.from_lock or not a.from_feed) and os.path.exists(lf) else None
         if not a.agent_jar:
             raise PackError("--agent-jar is required (the arbor-agent.jar the profile should launch with)")
-        game, key = profiles.create(a.name, root, a.launcher, a.agent_jar, lock=lock, lock_dir=base)
+        game, key = profiles.create(a.name, root, a.launcher, a.agent_jar, lock=lock, lock_dir=base,
+                                    dry_run=a.dry_run)
+        if a.dry_run:
+            print("dry run: would create profile %s: %s (launcher installation: Arbor: %s, key %s)"
+                  % (a.name, game, a.name, key))
+            if lock:
+                print("  would copy %d mod(s) from the lock" % len(lock["client"]))
+            if a.from_feed:
+                st, msg, feed, d = update.check(game, a.from_feed)
+                if st == update.UPDATE:
+                    print("  would install %s %s: %d mod(s)" % (feed["pack"], feed["version"], len(feed["mods"])))
+                else:
+                    print("  " + msg)
+            return 0
         print("created profile %s: %s" % (c("1", a.name), game))
         if a.from_feed:
             st, msg, feed, d = update.check(game, a.from_feed)
@@ -292,7 +325,10 @@ def cmd_profile(a):
                 print("matched %s %s: %d mod(s) installed" % (feed["pack"], feed["version"], len(plan["add"])))
         print("launcher installation: Arbor: %s (key %s)" % (a.name, key))
     else:
-        dest = profiles.remove(a.name, root, a.launcher)
+        dest = profiles.remove(a.name, root, a.launcher, dry_run=a.dry_run)
+        if a.dry_run:
+            print("dry run: would remove %s from the launcher and move its folder to %s" % (a.name, dest))
+            return 0
         print("removed %s from the launcher; its folder was moved to %s (nothing deleted)" % (a.name, dest))
     return 0
 
@@ -306,6 +342,13 @@ def cmd_doctor(a):
         raise PackError("%s is not a folder" % folder)
     res = doctor.check_folder(folder, a.against)
     print(doctor.render(res, COLOR))
+    if a.dry_run:
+        if a.json:
+            print("dry run: would write %s" % a.json)
+        if a.disable_broken:
+            for e in res["broken"]:
+                print("dry run: would move %s to mods-disabled/" % e["file"])
+        return 2 if res["broken"] else 0
     if a.json:
         atomic_write(a.json, json.dumps(res, indent=2) + "\n")
         print("wrote %s" % a.json)
@@ -383,8 +426,10 @@ def cmd_resourcepack(a):
         for k, v in props:
             print("%s=%s" % (k, v))
         return 0
-    changed = resourcepack.apply_properties(os.path.abspath(a.server), rp)
-    if changed:
+    changed = resourcepack.apply_properties(os.path.abspath(a.server), rp, dry_run=a.dry_run)
+    if changed and a.dry_run:
+        print("dry run: would set %s in server.properties" % ", ".join(changed))
+    elif changed:
         print("server.properties: set %s (the old file is kept as server.properties.bak-<time>)" % ", ".join(changed))
         print("restart the server for it to take effect; players are asked to download it on joining")
     else:
@@ -401,6 +446,7 @@ def build_parser():
     s.add_argument("name")
     s.add_argument("--minecraft", default="26.3")
     s.add_argument("--arbor", default="0.7.0")
+    s.add_argument("--dry-run", action="store_true", help="show what would be created, write nothing")
     s.set_defaults(fn=cmd_init)
     s = sub.add_parser("add", help="add or update a mod jar")
     s.add_argument("jars", nargs="+")
@@ -420,9 +466,11 @@ def build_parser():
     s = sub.add_parser("publish", help="write a static update feed (latest.json + jars by hash)")
     s.add_argument("out")
     s.add_argument("--base-url", default="", help="where the folder will be served (default: relative URLs)")
+    s.add_argument("--dry-run", action="store_true", help="check and show what would be published, write nothing")
     s.set_defaults(fn=cmd_publish)
     s = sub.add_parser("bundle", help="one zip with the feed and jars, for offline or LAN sharing")
     s.add_argument("out")
+    s.add_argument("--dry-run", action="store_true", help="check and show what would be bundled, write nothing")
     s.set_defaults(fn=cmd_bundle)
     s = sub.add_parser("serve", help="share a published feed folder read-only over HTTP (LAN)")
     s.add_argument("folder")
@@ -455,12 +503,15 @@ def build_parser():
     s.add_argument("--from-lock", action="store_true", help="copy the locked client jars (default when a lock exists)")
     s.add_argument("--from-feed", help="match a published feed (latest.json) after creating")
     s.add_argument("--launcher-closed", action="store_true", help="confirm the Minecraft Launcher is closed")
+    s.add_argument("--dry-run", action="store_true",
+                   help="show what create or remove would do, write nothing (the launcher may stay open)")
     s.set_defaults(fn=cmd_profile)
     s = sub.add_parser("doctor", help="which mods use classes or methods a newer/older Arbor or game build lacks")
     s.add_argument("folder", help="a folder of mod jars")
     s.add_argument("--against", nargs="+", required=True, help="reference jar(s): an Arbor API jar, a game jar")
     s.add_argument("--json", help="also write the result (game-update style) to this file")
     s.add_argument("--disable-broken", action="store_true", help="move broken mods to mods-disabled/ (never deletes)")
+    s.add_argument("--dry-run", action="store_true", help="show what would be moved or written, change nothing")
     s.set_defaults(fn=cmd_doctor)
     s = sub.add_parser("config", help="pinned config values: scopes / check / apply (server files only)")
     s.add_argument("action", choices=["scopes", "check", "apply"])
@@ -476,6 +527,7 @@ def build_parser():
     s.add_argument("--server", default=".", help="the server folder that holds server.properties")
     s.add_argument("--url", help="the absolute URL players download the pack from")
     s.add_argument("--base-url", default="", help="where the published folder is served (adds resourcepack/<sha1>.zip)")
+    s.add_argument("--dry-run", action="store_true", help="show which properties apply would set, write nothing")
     s.set_defaults(fn=cmd_resourcepack)
     s = sub.add_parser("fingerprint", help="arbor-fp1 of a folder of jars")
     s.add_argument("folder")

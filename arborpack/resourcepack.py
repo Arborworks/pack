@@ -137,8 +137,11 @@ def properties(rp):
     return lines
 
 
-def apply_properties(server_dir, rp, now=None):
-    """Set the lines in server.properties (other lines kept, one backup, atomic). -> list of changed keys."""
+def apply_properties(server_dir, rp, now=None, dry_run=False):
+    """Set the lines in server.properties (other lines kept, one backup, atomic). -> list of changed keys.
+
+    dry_run returns the same list and writes nothing.
+    """
     path = os.path.join(server_dir, "server.properties")
     if not os.path.isfile(path):
         raise PackError("%s not found (start the server once first)" % path)
@@ -163,7 +166,7 @@ def apply_properties(server_dir, rp, now=None):
         else:
             lines.append(new)
             changed.append(key)
-    if changed:
+    if changed and not dry_run:
         stamp = (now or datetime.datetime.now()).strftime("%Y%m%d-%H%M%S")
         shutil.copyfile(path, "%s.bak-%s" % (path, stamp))
         atomic_write(path, "\n".join(lines) + "\n")

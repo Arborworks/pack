@@ -61,8 +61,11 @@ def save_launcher(path, data):
 
 
 def create(name, root, launcher_path, agent_jar, game_version="26.3", lock=None, lock_dir=None,
-           java_args=None, now=None):
-    """Make the profile folder, copy the lock's client jars in, add the launcher installation."""
+           java_args=None, now=None, dry_run=False):
+    """Make the profile folder, copy the lock's client jars in, add the launcher installation.
+
+    Everything is checked before the first write; dry_run stops after the checks.
+    """
     if not NAME_RE.match(name):
         raise PackError("profile names use letters, digits, space, _ . - (max 41)")
     game = os.path.join(os.path.abspath(root), name)
@@ -72,22 +75,25 @@ def create(name, root, launcher_path, agent_jar, game_version="26.3", lock=None,
     if key in profiles or os.path.exists(game):
         raise PackError("profile %r already exists" % name)
     mods = os.path.join(game, "mods")
+    agent = agent_arg(agent_jar, mods)
+    for e in lock["client"] if lock else []:
+        src = os.path.join(lock_dir, e["file"])
+        if not os.path.isfile(src) or jarinfo.sha256_file(src) != e["sha256"]:
+            raise PackError("%s is missing or does not match the lock; profile not created" % e["file"])
+    if dry_run:
+        return game, key
     os.makedirs(mods)
     record = {"name": name, "key": key}
     if lock:
         for e in lock["client"]:
-            src = os.path.join(lock_dir, e["file"])
-            if jarinfo.sha256_file(src) != e["sha256"]:
-                shutil.rmtree(game)
-                raise PackError("%s does not match the lock; profile not created" % e["file"])
-            shutil.copyfile(src, os.path.join(mods, os.path.basename(e["file"])))
+            shutil.copyfile(os.path.join(lock_dir, e["file"]), os.path.join(mods, os.path.basename(e["file"])))
         record.update(pack=lock["pack"], version=lock["version"], fingerprint=lock["client_fingerprint"])
         game_version = lock["minecraft"]
     atomic_write(os.path.join(game, "profile.json"), json.dumps(record, indent=2) + "\n")
     stamp = (now or datetime.datetime.utcnow()).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     profiles[key] = {"name": "Arbor: " + name, "type": "custom", "created": stamp, "lastUsed": stamp,
                      "lastVersionId": game_version, "gameDir": game,
-                     "javaArgs": merge_java_args(java_args, agent_arg(agent_jar, mods))}
+                     "javaArgs": merge_java_args(java_args, agent)}
     try:
         save_launcher(launcher_path, data)
     except BaseException:
@@ -116,8 +122,8 @@ def mod_count(game):
     return len([f for f in os.listdir(d) if f.endswith(".jar")]) if os.path.isdir(d) else 0
 
 
-def remove(name, root, launcher_path, now=None):
-    """Drop the installation from the launcher and move the folder to _removed/ (never deleted)."""
+def remove(name, root, launcher_path, now=None, dry_run=False):
+    """Drop the installation from the launcher and move the folder to _removed/ (never deleted). -> the new place."""
     game = os.path.join(os.path.abspath(root), name)
     pj = os.path.join(game, "profile.json")
     if not os.path.isfile(pj):
@@ -125,11 +131,13 @@ def remove(name, root, launcher_path, now=None):
     with open(pj, encoding="utf-8") as f:
         key = json.load(f)["key"]
     data = load_launcher(launcher_path)
+    stamp = (now or datetime.datetime.now()).strftime("%Y%m%d-%H%M%S")
+    dest = os.path.join(os.path.abspath(root), "_removed", "%s-%s" % (name, stamp))
+    if dry_run:
+        return dest
     if key in data.get("profiles", {}):
         del data["profiles"][key]
         save_launcher(launcher_path, data)
-    stamp = (now or datetime.datetime.now()).strftime("%Y%m%d-%H%M%S")
-    dest = os.path.join(os.path.abspath(root), "_removed", "%s-%s" % (name, stamp))
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     shutil.move(game, dest)
     return dest
