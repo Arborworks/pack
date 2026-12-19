@@ -174,12 +174,14 @@ class AddChecksFirst(Base):
         self.ok("init", "smp")
         other = os.path.join(self.d, "other")
         os.mkdir(other)
-        shutil.copy(KDR, os.path.join(other, "homes-0.1.0.jar"))
-        before = snapshot(self.d)
-        r = run("add", HOMES, os.path.join(other, "homes-0.1.0.jar"), cwd=self.d)
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("other bytes", r.stdout)
-        self.assertEqual(snapshot(self.d), before)
+        for name in ("homes-0.1.0.jar", "Homes-0.1.0.jar"):      # the second is the same file on Windows
+            jar = os.path.join(other, name)
+            shutil.copy(KDR, jar)
+            before = snapshot(self.d)
+            r = run("add", HOMES, jar, cwd=self.d)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertIn("other bytes", r.stdout)
+            self.assertEqual(snapshot(self.d), before)
 
 
 if __name__ == "__main__":

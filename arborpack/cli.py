@@ -64,8 +64,9 @@ def cmd_add(a):
         if os.path.abspath(jar) != dest:
             if os.path.exists(dest) and jarinfo.sha256_file(dest) != info["sha256"]:
                 raise PackError("%s exists with other bytes; remove it first" % dest_rel)
-            if dest in copies and copies[dest][1] != info["sha256"]:
-                raise PackError("two of the jars are named %s but have other bytes; rename one" % info["file"])
+            for other, (_, sha) in copies.items():      # Windows and macOS see A.jar and a.jar as one file
+                if other.lower() == dest.lower() and sha != info["sha256"]:
+                    raise PackError("two of the jars are named %s but have other bytes; rename one" % info["file"])
             copies[dest] = (jar, info["sha256"])
         entry = {"id": info["id"], "version": info["version"], "file": dest_rel}
         if a.url:
